@@ -1,32 +1,52 @@
 # Human alpha-carbonic anhydrase evidence corpus
 
-This is a release-pinned evidence corpus for the 15 core
-human alpha-carbonic anhydrase paralogs. It contains exactly 120 normalized
-evidence records:
+The corpus brings together 120 records for 15 related human proteins in the alpha-carbonic anhydrase family. It uses fixed releases of the source databases, so you can trace each record back to the version used in the analysis.
 
-- 80 experimental PDB/SIFTS structure mappings;
-- 28 ChEMBL assay/activity records with direct, exact single-protein targets;
-- 12 UniProt/Rhea carbonic-anhydrase reaction assignments.
+## Find the data
 
-Raw official-API snapshots are kept with their URLs, retrieval metadata,
-release metadata and SHA-256 checksums.
+[`corpus/corpus.json`](corpus/corpus.json) contains all 120 records. [`family.json`](corpus/family.json) gives a profile for each protein, including the four with no experimental structure listed in this UniProt release.
 
-## Licences
+You can also load one type of evidence at a time.
 
-- **Code** (`scripts/`, `tests/`, `schema/`, `Makefile`): Apache-2.0, see `LICENSE`.
-- **Data** (`corpus/`, `raw/`): each evidence record carries `license` and `license_url`.
-  - CC BY-SA 3.0: `corpus/activities.json`, the `assay_activity` records in
-    `corpus/corpus.json`, and `raw/chembl/**` (ChEMBL release 37,
-    doi:10.6019/CHEMBL.database.37).
-  - CC BY 4.0: protein dossiers, structure mappings and reaction assignments,
-    which copy UniProtKB entries, cross-references and annotations, and the
-    UniProt and Rhea snapshots.
-  - CC0 1.0: PDBe and wwPDB data under `raw/pdbe/`.
+- [80 experimental structure mappings](corpus/structures.json) link Protein Data Bank (PDB) entries to the corresponding UniProt accessions through SIFTS.
+- [28 activity records](corpus/activities.json) come from ChEMBL assays that identify one exact human protein as the target.
+- [12 reaction assignments](corpus/reactions.json) pair a UniProt annotation with an equation from Rhea.
 
-The full legal codes are in `LICENSES/`; `NOTICE` and `corpus/licenses.json`
-give the attribution for each source.
+The [source inventory](corpus/source-snapshots.json) records the original URLs, retrieval details, release versions and SHA-256 checksums. The [raw responses](raw/) come from the official database APIs.
 
-## Build and verify
+## What the records establish
+
+UniProt identifies CA8, CA10 and CA11 as relatives that lack catalytic activity. ChEMBL still lists measurements for CA11 as a direct target. The corpus retains those records and marks them `CATALYTIC_STATUS_MISMATCH`. They do not establish that CA11 catalyzes the reaction in Rhea.
+
+Assay descriptions and parameters come from the source. Unreported details such as pH, temperature, construct or protocol remain absent or `null`. Before comparing measurements, check that the target, construct, parameter type, relation, unit, assay format, conditions and molecular form are compatible.
+
+## Selection policy
+
+### Structures
+
+CA2 has many more published structures than most of its relatives. A quota for each protein keeps CA2 from dominating the collection. The number of entries for a protein reflects that selection, and coverage varies across the family.
+
+For each protein, the builder groups UniProt's PDB references by experimental method and resolution range. It sorts each group by PDB identifier and takes one entry from each group in turn. PDBe SIFTS must map every selected entry to the exact UniProt accession.
+
+### Activities
+
+For each target, the builder orders confidence-9 direct assays by assay identifier and reads the first 50. A qualifying target must be a human `SINGLE PROTEIN` component with the exact UniProt accession in the pinned release.
+
+The builder inspects the first qualifying assays up to the target's quota plus ten. From each it takes the earliest activity identifier that meets all three conditions.
+
+- The source reports a standardized value, unit and relation.
+- The record has neither a potential-duplicate flag nor a data-validity comment.
+- The compound has an exact InChIKey.
+
+Each record keeps the ChEMBL identifiers for the observed molecular form and its parent. The order of selection is independent of the measured value or potency.
+
+### Reactions
+
+Each protein with a catalytic annotation contributes one assignment. Its UniProt catalytic-activity comment must cite `RHEA:10748`. The equation comes from a separate snapshot of the Rhea entry.
+
+## Rebuild and verify
+
+Run these commands from the repository root.
 
 ```bash
 python3 -m venv .venv
@@ -35,60 +55,16 @@ make build
 make test
 ```
 
-`make offline` rebuilds from the checked-in source snapshots without network
-access. `make refresh` deliberately replaces those snapshots from the live
-official APIs and may change the resulting release. A normal build reuses any
-existing snapshot and only downloads a missing one.
+`make build` reuses existing snapshots and downloads missing ones. `make test` validates the corpus and runs the tests.
 
-The primary integration artifact is `corpus/corpus.json`. The same evidence
-records are split into `structures.json`, `activities.json`, and
-`reactions.json` for simpler consumers. `family.json` holds the 15 normalized
-protein dossiers, and `source-snapshots.json` plus `licenses.json` describe
-provenance and reuse terms.
+To reproduce the checked-in data without network access, use `make offline` in place of `make build`. Use `make refresh` only when you intend to replace the snapshots with live responses. That can change the resulting release.
 
-## Selection policy
+## Licences
 
-Structure quotas prevent CA2's very large structure literature from erasing
-the rest of the family. Within each protein, UniProt PDB cross-references are
-bucketed by experimental method and reported resolution band, sorted by PDB
-identifier, then selected round-robin across buckets. Every selected entry is
-required to map back to the exact UniProt accession through PDBe SIFTS.
+The [Apache 2.0 license](LICENSE) covers `scripts/`, `tests/`, `schema/` and the `Makefile`. Each data record has its own `license` and `license_url` fields.
 
-ChEMBL records are selected independently for each mapped family target. The
-selector starts from confidence-9 direct assays whose target is an exact human
-`SINGLE PROTEIN` component for the pinned UniProt accession, ordered by assay
-identifier. For each target it reads the first 50 such assays, inspects the
-first (quota + 10) that pass the direct-target check, and takes the earliest
-admissible activity identifier within each inspected assay. Candidates must have a reported standardized value, unit, and relation;
-must not be flagged as a potential duplicate or carry a data-validity comment;
-and must resolve to an exact compound InChIKey. Compound forms retain their
-exact ChEMBL molecule identifier and parent-form identifier. No value or
-potency is used to rank the slice.
+- **CC BY-SA 3.0** covers `corpus/activities.json`, the `assay_activity` records in `corpus/corpus.json` and `raw/chembl/**`. These come from ChEMBL release 37 (doi:10.6019/CHEMBL.database.37).
+- **CC BY 4.0** covers the protein profiles, structure mappings and reaction assignments that reproduce UniProtKB entries, cross-references and annotations. It also covers the UniProt and Rhea snapshots.
+- **CC0 1.0** applies to the PDBe and wwPDB data in `raw/pdbe/`.
 
-Reaction assignments are one per catalytically annotated paralog. Each record
-requires the UniProt catalytic-activity comment to cite `RHEA:10748`, and the
-equation is independently snapshotted from Rhea.
-
-## Scientific boundary
-
-CA8, CA10, and CA11 are included as acatalytic alpha-carbonic-anhydrase-related
-proteins because UniProt explicitly states that they lack catalytic activity.
-CA11 nevertheless has ChEMBL measurements assigned to a direct protein target;
-those source records are retained but marked with
-`CATALYTIC_STATUS_MISMATCH`, and are not evidence that CA11 catalyzes the Rhea
-reaction.
-
-Four core paralogs currently have no experimental PDB cross-reference in the
-pinned UniProt release. Their zero-structure state remains visible in the
-family dossiers. Structure counts are therefore a curated slice, not a claim
-of equal structural coverage.
-
-Assay descriptions and structured parameters are copied as source fields;
-missing pH, temperature, construct, or protocol details remain `null` or
-absent. Cross-assay comparison is not prequalified. A consumer should refuse a
-comparison unless target, construct, parameter type, relation, unit, assay
-format, conditions, and molecular form are compatible.
-
-## Licensing
-
-See [Licences](#licences) above, `NOTICE`, `LICENSES/` and `corpus/licenses.json`.
+[NOTICE](NOTICE) and [`corpus/licenses.json`](corpus/licenses.json) give the attribution for each source. [LICENSES/](LICENSES/) contains the full legal texts.
